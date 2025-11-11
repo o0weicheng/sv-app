@@ -1,10 +1,12 @@
-import type { Actions } from './$types';
-import { fail, redirect } from '@sveltejs/kit';
+
+import { type Actions, fail, redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db';
 import * as table from '$lib/server/db/schema';
 import * as auth from '$lib/server/auth';
 import { eq } from 'drizzle-orm';
 import { verify } from '@node-rs/argon2';
+import { encodeBase32LowerCase } from '@oslojs/encoding';
+import { hash } from '@node-rs/argon2';
 
 export const actions = {
   login: async (event) => {
@@ -12,7 +14,6 @@ export const actions = {
     const username = formData.get('username');
     const password = formData.get('password');
 
-    console.log(event.request);
     if (!validate('username', username)) {
       return fail(400, {
         username,
@@ -72,6 +73,25 @@ export const actions = {
     if (password !== confirmPassword) {
       return fail(400, { message: '两次密码不一致!', incorrect: true });
     }
+
+    const uId = generateUserId()
+
+    const passwordHash = await hash(password, {
+      memoryCost: 19456,
+      timeCost: 2,
+      outputLen: 32,
+      parallelism: 1
+    });
+
+    try {
+      await db.insert(table.user).values({id: uId, username, passwordHash});
+      const sessionToken = auth.generateSessionToken();
+      const session = await auth.createSession(sessionToken, uId)
+      auth.setSessionTokenCookie(event, sessionToken, session.expiresAt);
+    } catch {
+      return fail(500, { message: '出现了某些错误，创建用户失败' })
+    }
+    return redirect(302, '/dashboard');
   },
   logout: async (event) => {
     if (!event.locals.session) {
@@ -87,11 +107,16 @@ export const actions = {
 function validate(type: 'username' | 'password', value: unknown): value is string {
   let pass: boolean;
   if (type === 'username') {
-    pass = typeof value === 'string' && value.length >= 5 && /^[a-zA-Z0-9]+$/.test(value);
-    console.log(pass);
-    console.log(/^[a-zA-Z0-9]+$/.test(value as string));
+    pass = typeof value === 'string' && value.length >= 3 && /^[a-zA-Z0-9]+$/.test(value);
   } else {
     pass = typeof value === 'string' && value.length >= 6 && value.length <= 255;
   }
   return pass;
+}
+
+function generateUserId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(15));
+  const id = encodeBase32LowerCase(bytes)
+
+  return id;
 }

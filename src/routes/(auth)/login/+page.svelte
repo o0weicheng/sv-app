@@ -27,7 +27,7 @@
     </Card.Action>
   </Card.Header>
   <Card.Content>
-    <form method="post" action={isLogin ? '?/login' : '?/register'} use:enhance>
+    <form method="post" action="?/login" use:enhance>
       <Form.Set>
         <Form.Group>
           <Form.Field>
@@ -48,7 +48,7 @@
               <Input name="confirmPassword" id="confirmPassword" type="password" placeholder="再次输入密码" required />
             </Form.Field>
             <Form.Field>
-              <Button type="submit">注册</Button>
+              <Button type="submit" formaction="?/register">注册</Button>
             </Form.Field>
           {/if}
         </Form.Group>
